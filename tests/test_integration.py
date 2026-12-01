@@ -221,6 +221,25 @@ async def test_set_temperature_sends_single_command(
     assert hass.states.get(entity_id).attributes[ATTR_TEMPERATURE] == 24
 
 
+async def test_half_degree_is_sent_and_shown_as_whole_degree(
+    hass: HomeAssistant, config_entry, mock_client
+) -> None:
+    await _setup(hass, config_entry)
+    entity_id = _bedroom_entity(hass)
+
+    await hass.services.async_call(
+        CLIMATE_DOMAIN,
+        SERVICE_SET_TEMPERATURE,
+        {ATTR_ENTITY_ID: entity_id, ATTR_TEMPERATURE: 22.5},
+        blocking=True,
+    )
+
+    assert [args[1]["actionData"] for args in _controls(mock_client)] == [
+        "020000001700"
+    ]
+    assert hass.states.get(entity_id).attributes[ATTR_TEMPERATURE] == 23
+
+
 async def test_set_temperature_with_off_mode_turns_room_off(
     hass: HomeAssistant, config_entry, mock_client
 ) -> None:

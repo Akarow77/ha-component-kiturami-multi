@@ -26,7 +26,12 @@ from . import KituramiConfigEntry
 from .api import KrbAPI, KrbError
 from .const import DEFAULT_HEAT_TEMP, DOMAIN, MAX_TEMP, MIN_TEMP, MODEL, TITLE
 from .coordinator import KituramiCoordinator, keep_warm_room_keys, room_key
-from .protocol import RoomDevice, heating_demand, temperature_from_hex
+from .protocol import (
+    RoomDevice,
+    heating_demand,
+    temperature_from_hex,
+    whole_degrees,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -264,7 +269,8 @@ class KituramiRoomClimate(
         # target temperature together. Sending a separate power-on command
         # immediately before it can make the controller drop the second
         # request.
-        await self._async_send_temperature(float(temperature))
+        # The controller only takes whole degrees; show what is really sent.
+        await self._async_send_temperature(float(whole_degrees(temperature)))
 
     async def _async_send_temperature(self, temperature: float) -> None:
         await self._async_control(

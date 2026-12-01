@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -206,9 +207,18 @@ def room_devices_from_response(payload: Any) -> list[RoomDevice]:
     return devices
 
 
+def whole_degrees(temperature: float) -> int:
+    """Round to the 1°C steps the controller supports, halves going up.
+
+    Python's round() sends 22.5 to 22 but 23.5 to 24; a half degree from an
+    automation or voice command should always go up.
+    """
+    return math.floor(float(temperature) + 0.5)
+
+
 def temperature_to_hex(temperature: float) -> str:
-    """Encode an integer Celsius value as the two-character protocol value."""
-    value = int(round(float(temperature)))
+    """Encode a Celsius value as the two-character protocol value."""
+    value = whole_degrees(temperature)
     if not 0 <= value <= 255:
         raise ValueError(f"Temperature is outside the protocol range: {temperature}")
     return f"{value:02X}"

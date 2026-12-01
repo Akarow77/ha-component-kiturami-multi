@@ -117,6 +117,14 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual("18", encoded)
         self.assertEqual(24.0, protocol.temperature_from_hex(encoded))
 
+    def test_half_degrees_round_up(self):
+        self.assertEqual("17", protocol.temperature_to_hex(22.5))
+        self.assertEqual("18", protocol.temperature_to_hex(23.5))
+        self.assertEqual("16", protocol.temperature_to_hex(22.4))
+        self.assertEqual(
+            ("0102", "030000001700"), protocol.indoor_heat_action("03", 22.5)
+        )
+
     def test_heating_demand(self):
         self.assertTrue(protocol.heating_demand(20, 22))
         self.assertFalse(protocol.heating_demand(22, 22))
