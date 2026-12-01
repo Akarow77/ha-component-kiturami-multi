@@ -24,6 +24,12 @@ from .protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 
+REQUEST_TIMEOUT = 15
+# The cloud often answers 502/503, an occasional 404, or nothing at all for
+# ~20 s at the top of every hour. These pass on their own, so one request is
+# retried once after a short pause before it counts as a failure.
+TRANSIENT_HTTP_STATUSES = frozenset({404, 500, 502, 503, 504})
+
 
 def _response_field_names(payload: Any) -> list[str]:
     """Return response field names without logging account or device values."""
@@ -54,8 +60,14 @@ class KrbConnectionError(KrbError):
     """Raised when the cloud API cannot be reached or decoded."""
 
 
+class KrbTransientError(KrbConnectionError):
+    """Raised when the cloud is briefly unavailable (timeout, 5xx)."""
+
+
 class KrbClient:
     """Small HTTPS client matching Multi Manager 2.8.4."""
+
+    retry_delay: float = 5
 
     def __init__(
         self,
@@ -81,7 +93,7 @@ class KrbClient:
             f"{KITURAMI_API_URL}/{path.lstrip('/')}",
             headers=headers,
             json=payload,
-            timeout=aiohttp.ClientTimeout(total=15),
+            timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
         ) as response:
             return response.status, await response.text()
 
@@ -100,28 +112,17 @@ class KrbClient:
         headers["AUTH-KEY"] = sent_key
 
         try:
-            if self._session is not None:
-                status, text = await self._request_once(
-                    self._session, path, payload, headers
-                )
-            else:
-                async with aiohttp.ClientSession() as session:
-                    status, text = await self._request_once(
-                        session, path, payload, headers
-                    )
-        except (aiohttp.ClientError, TimeoutError) as ex:
-            raise KrbConnectionError(f"귀뚜라미 서버 연결 실패: {ex}") from ex
-
-        logged_response = "<redacted>" if path == "member/login" else text
-        _LOGGER.debug(
-            "Kiturami %s status=%s response=%s", path, status, logged_response
-        )
+            status, text = await self._async_send(path, payload, headers)
+        except KrbTransientError as ex:
+            _LOGGER.debug("Kiturami %s failed, retrying: %s", path, ex)
+            await asyncio.sleep(self.retry_delay)
+            status, text = await self._async_send(path, payload, headers)
 
         if authenticated and retry_auth and status in (401, 403):
             await self._async_relogin(sent_key)
             return await self._async_post(path, payload, retry_auth=False)
         if status != 200:
-            raise KrbConnectionError(f"귀뚜라미 서버 HTTP 오류: {status}")
+            raise KrbConnectionError(f"귀뚜라미 서버 HTTP 오류 {status}")
 
         try:
             result = json.loads(text)
@@ -141,7 +142,11 @@ class KrbClient:
                 or result.get("message")
                 or f"API 오류 코드 {code}"
             )
-            _LOGGER.warning(
+            # Login tries the current then the legacy request shape, so a
+            # rejected login attempt is expected; it is reported only if
+            # every shape fails.
+            _LOGGER.log(
+                logging.DEBUG if path == "member/login" else logging.WARNING,
                 "Kiturami API rejected %s: code=%s message=%s",
                 path,
                 code,
@@ -152,6 +157,35 @@ class KrbClient:
                 return await self._async_post(path, payload, retry_auth=False)
             raise KrbError(str(message))
         return result
+
+    async def _async_send(
+        self, path: str, payload: dict[str, Any], headers: dict[str, str]
+    ) -> tuple[int, str]:
+        """Send one request; raise KrbTransientError for passing failures."""
+        try:
+            if self._session is not None:
+                status, text = await self._request_once(
+                    self._session, path, payload, headers
+                )
+            else:
+                async with aiohttp.ClientSession() as session:
+                    status, text = await self._request_once(
+                        session, path, payload, headers
+                    )
+        except TimeoutError as ex:
+            raise KrbTransientError(
+                f"귀뚜라미 서버 응답 시간 초과 ({REQUEST_TIMEOUT}초)"
+            ) from ex
+        except aiohttp.ClientError as ex:
+            raise KrbTransientError(f"귀뚜라미 서버 연결 실패: {ex}") from ex
+
+        logged_response = "<redacted>" if path == "member/login" else text
+        _LOGGER.debug(
+            "Kiturami %s status=%s response=%s", path, status, logged_response
+        )
+        if status in TRANSIENT_HTTP_STATUSES:
+            raise KrbTransientError(f"귀뚜라미 서버 HTTP 오류 {status}")
+        return status, text
 
     async def _async_relogin(self, rejected_key: str) -> None:
         """Log in again unless another request already replaced the key."""
@@ -187,6 +221,9 @@ class KrbClient:
                 {"memberId": self.username, "password": password_hash},
             ),
         )
+        if self.login_scheme == "legacy":
+            # Re-logins go straight to the shape that worked last time.
+            login_attempts = login_attempts[::-1]
         last_error = "아이디 또는 비밀번호를 확인하세요"
 
         for scheme, payload in login_attempts:
@@ -214,7 +251,7 @@ class KrbClient:
             if auth_key:
                 self.auth_key = str(auth_key)
                 self.login_scheme = scheme
-                _LOGGER.info("Kiturami login succeeded with %s API fields", scheme)
+                _LOGGER.debug("Kiturami login succeeded with %s API fields", scheme)
                 return self.auth_key
 
             last_error = str(

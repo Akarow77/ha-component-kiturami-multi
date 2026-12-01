@@ -120,7 +120,13 @@ async def test_rooms_are_polled_once_per_interval(
     assert state.attributes[ATTR_HVAC_ACTION] == HVACAction.IDLE
 
 
-async def test_one_failing_room_only_marks_that_room_unavailable(
+async def _tick(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_failing_room_keeps_last_state_then_goes_unavailable(
     hass: HomeAssistant,
     config_entry,
     mock_client,
@@ -128,18 +134,42 @@ async def test_one_failing_room_only_marks_that_room_unavailable(
     freezer: FrozenDateTimeFactory,
 ) -> None:
     await _setup(hass, config_entry)
+    bedroom = _bedroom_entity(hass)
     del mode_info["02"]
 
-    freezer.tick(timedelta(minutes=1))
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    # Two failed updates in a row: still the last known state.
+    for _ in range(2):
+        await _tick(hass, freezer)
+        assert hass.states.get(bedroom).state == HVACMode.OFF
 
-    states = {
-        s.attributes.get("room_id"): s.state
-        for s in hass.states.async_all(CLIMATE_DOMAIN)
-    }
-    assert states["01"] == HVACMode.HEAT
-    assert STATE_UNAVAILABLE in states.values()
+    await _tick(hass, freezer)
+    assert hass.states.get(bedroom).state == STATE_UNAVAILABLE
+    assert hass.states.get(_living_room_entity(hass)).state == HVACMode.HEAT
+
+    mode_info["02"] = {"deviceMode": "0102", "currentTemp": "15", "value": "14"}
+    await _tick(hass, freezer)
+    assert hass.states.get(bedroom).state == HVACMode.HEAT
+
+
+async def test_server_down_skips_remaining_rooms_and_keeps_state(
+    hass: HomeAssistant,
+    config_entry,
+    mock_client,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _setup(hass, config_entry)
+    living = _living_room_entity(hass)
+    mock_client._async_post.reset_mock()
+    mock_client._async_post.side_effect = KrbConnectionError("timeout")
+
+    await _tick(hass, freezer)
+    # One failed request per update, not one per room.
+    assert mock_client._async_post.call_count == 1
+    assert hass.states.get(living).state == HVACMode.HEAT
+
+    await _tick(hass, freezer)
+    await _tick(hass, freezer)
+    assert hass.states.get(living).state == STATE_UNAVAILABLE
 
 
 async def test_setup_retries_when_cloud_is_down(

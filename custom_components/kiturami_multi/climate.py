@@ -37,6 +37,7 @@ DEVICE_MODE_OFF = "0101"
 DEVICE_MODE_AWAY = "0106"
 TARGET_TEMPERATURE_KEYS = ("value", "currentValue", "realValue", "selectValue")
 ATTR_HEAT_TEMPERATURE = "heat_temperature"
+NATIVE_TEMPERATURE_API = hasattr(ClimateEntity, "native_current_temperature")
 
 
 class PresetMode(StrEnum):
@@ -80,13 +81,39 @@ class KituramiRoomClimate(
     _attr_min_temp = MIN_TEMP
     _attr_max_temp = MAX_TEMP
     _attr_target_temperature_step = 1
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = (
         ClimateEntityFeature.TARGET_TEMPERATURE
         | ClimateEntityFeature.PRESET_MODE
         | ClimateEntityFeature.TURN_ON
         | ClimateEntityFeature.TURN_OFF
     )
+
+    # Home Assistant 2026.11 renamed the temperature members to native_*;
+    # the old names stop working in 2027.11. Provide whichever this core has.
+    if NATIVE_TEMPERATURE_API:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+
+        @property
+        def native_current_temperature(self) -> float | None:
+            return self._current_temperature
+
+        @property
+        def native_target_temperature(self) -> float | None:
+            return self._target_temperature
+
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
+
+        @property
+        def current_temperature(self) -> float | None:
+            return self._current_temperature
+
+        @property
+        def target_temperature(self) -> float | None:
+            return self._target_temperature
+
+    _current_temperature: float | None = None
+    _target_temperature: float | None = None
 
     def __init__(
         self,
@@ -185,19 +212,19 @@ class KituramiRoomClimate(
         )
         try:
             if current not in (None, ""):
-                self._attr_current_temperature = temperature_from_hex(current)
+                self._current_temperature = temperature_from_hex(current)
             if target is not None:
-                self._attr_target_temperature = temperature_from_hex(target)
+                self._target_temperature = temperature_from_hex(target)
         except TypeError, ValueError:
             _LOGGER.debug("온도 응답을 해석하지 못했습니다: %s", result)
         if self._keep_warm and self._device_mode not in (
             DEVICE_MODE_OFF,
             DEVICE_MODE_AWAY,
         ):
-            if self._is_keep_warm_off(self._attr_target_temperature):
+            if self._is_keep_warm_off(self._target_temperature):
                 self._attr_hvac_mode = HVACMode.OFF
-            elif self._attr_target_temperature is not None:
-                self._remember_heat_temperature(self._attr_target_temperature)
+            elif self._target_temperature is not None:
+                self._remember_heat_temperature(self._target_temperature)
         self._update_hvac_action()
 
     @staticmethod
@@ -212,9 +239,7 @@ class KituramiRoomClimate(
         """Expose the same heat-demand estimate used by Multi Manager."""
         if self._attr_hvac_mode == HVACMode.OFF:
             self._attr_hvac_action = HVACAction.OFF
-        elif heating_demand(
-            self._attr_current_temperature, self._attr_target_temperature
-        ):
+        elif heating_demand(self._current_temperature, self._target_temperature):
             self._attr_hvac_action = HVACAction.HEATING
         else:
             self._attr_hvac_action = HVACAction.IDLE
@@ -250,7 +275,7 @@ class KituramiRoomClimate(
         )
         self._attr_hvac_mode = HVACMode.HEAT
         self._attr_preset_mode = PresetMode.HEAT
-        self._attr_target_temperature = temperature
+        self._target_temperature = temperature
         if self._keep_warm:
             if self._is_keep_warm_off(temperature):
                 self._attr_hvac_mode = HVACMode.OFF
