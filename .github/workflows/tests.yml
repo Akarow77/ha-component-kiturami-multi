@@ -40,4 +40,5 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
+          # topics and license are only required for the HACS default list.
+          ignore: brands topics license
