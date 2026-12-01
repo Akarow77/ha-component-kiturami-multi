@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -67,6 +68,7 @@ class KrbClient:
         self._session = session
         self.auth_key = ""
         self.login_scheme = ""
+        self._login_lock = asyncio.Lock()
 
     async def _request_once(
         self,
@@ -94,7 +96,8 @@ class KrbClient:
         headers = {"Content-Type": "application/json; charset=UTF-8"}
         # Multi Manager's OkHttp interceptor sends this header on every request,
         # including login where its value is an empty string.
-        headers["AUTH-KEY"] = self.auth_key if authenticated else ""
+        sent_key = self.auth_key if authenticated else ""
+        headers["AUTH-KEY"] = sent_key
 
         try:
             if self._session is not None:
@@ -115,7 +118,7 @@ class KrbClient:
         )
 
         if authenticated and retry_auth and status in (401, 403):
-            await self.async_login()
+            await self._async_relogin(sent_key)
             return await self._async_post(path, payload, retry_auth=False)
         if status != 200:
             raise KrbConnectionError(f"귀뚜라미 서버 HTTP 오류: {status}")
@@ -145,13 +148,23 @@ class KrbClient:
                 message,
             )
             if authenticated and retry_auth and str(code) in {"101", "102", "103"}:
-                await self.async_login()
+                await self._async_relogin(sent_key)
                 return await self._async_post(path, payload, retry_auth=False)
             raise KrbError(str(message))
         return result
 
+    async def _async_relogin(self, rejected_key: str) -> None:
+        """Log in again unless another request already replaced the key."""
+        async with self._login_lock:
+            if self.auth_key == rejected_key:
+                await self._async_login_unlocked()
+
     async def async_login(self) -> str:
         """Authenticate using current and legacy Multi Manager fields."""
+        async with self._login_lock:
+            return await self._async_login_unlocked()
+
+    async def _async_login_unlocked(self) -> str:
         password_hash = hashlib.sha256(self._password.encode("utf-8")).hexdigest()
         # GsonBuilder.serializeNulls() is used by Multi Manager 2.8.4. Keep the
         # complete MemberModel shape so the request matches the app exactly.
@@ -262,19 +275,6 @@ class KrbAPI:
 
     def __init__(self, client: KrbClient) -> None:
         self.client = client
-
-    async def async_device_info(
-        self, parent_id: str, node_id: str, room_id: str
-    ) -> dict[str, Any]:
-        return await self.client._async_post(
-            "device/getDeviceInfo",
-            {
-                "parentId": parent_id,
-                "nodeId": node_id,
-                "slaveId": room_id,
-                "commandId": "",
-            },
-        )
 
     async def async_device_mode_info(
         self,

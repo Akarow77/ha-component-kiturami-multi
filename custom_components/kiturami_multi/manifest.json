@@ -1,12 +1,15 @@
 {
   "domain": "kiturami_multi",
   "name": "귀뚜라미 IoT 멀티 매니저",
-  "codeowners": ["@Akarow77"],
+  "codeowners": [
+    "@Akarow77"
+  ],
   "config_flow": true,
-  "documentation": "https://github.com/Akarow77/ha-component-kiturami-multi",
   "dependencies": [],
-  "requirements": [],
+  "documentation": "https://github.com/Akarow77/ha-component-kiturami-multi",
+  "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "version": "0.1.6",
-  "issue_tracker": "https://github.com/Akarow77/ha-component-kiturami-multi/issues"
+  "issue_tracker": "https://github.com/Akarow77/ha-component-kiturami-multi/issues",
+  "requirements": [],
+  "version": "0.2.0"
 }

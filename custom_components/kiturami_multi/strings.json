@@ -2,7 +2,8 @@
   "title": "귀뚜라미 IoT 멀티 매니저",
   "config": {
     "abort": {
-      "already_configured": "이 계정은 이미 구성되어 있습니다."
+      "already_configured": "이 계정은 이미 구성되어 있습니다.",
+      "reauth_successful": "비밀번호를 다시 확인했습니다."
     },
     "error": {
       "invalid_auth": "아이디 또는 비밀번호를 확인해 주세요.",
@@ -17,6 +18,27 @@
           "username": "아이디",
           "password": "비밀번호",
           "scan_interval": "동기화 간격 (분)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "비밀번호 다시 입력",
+        "description": "{username} 계정의 로그인이 거부되었습니다. 멀티 매니저 앱의 비밀번호를 다시 입력하세요.",
+        "data": {
+          "password": "비밀번호"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "동기화 설정",
+        "data": {
+          "scan_interval": "동기화 간격 (분)",
+          "keep_warm_rooms": "끌 때 전원 대신 최저온도로 설정할 방"
+        },
+        "data_description": {
+          "keep_warm_rooms": "온수와 같은 제어기를 쓰는 방(보통 거실)은 전원을 끄면 온수도 끊깁니다. 선택한 방은 끌 때 최저온도(5°C)로 설정하고, 켤 때 직전 설정 온도로 되돌립니다."
         }
       }
     }

@@ -14,6 +14,8 @@
 - 방별 난방 켜기·끄기
 - 방별 희망 온도 설정(5~45°C)
 - 방별 외출 모드
+- 거실(온수 겸용 제어기)은 끌 때 전원 대신 최저온도(5°C)로 설정해 온수 유지
+- 비밀번호 변경 시 재인증, 진단 정보 다운로드
 - HTTPS 기반 클라우드 폴링
 
 단독 온도조절기, 목욕 모드, 예약 모드 및 MQTT 연결은 지원하지 않습니다.
@@ -40,6 +42,12 @@ https://github.com/Akarow77/ha-component-kiturami-multi
 
 한 개의 멀티 매니저 아래에 있는 각 방은 별도의 Climate 엔티티로 생성됩니다. API 응답에 방 이름이 없으면 `각방 01`, `각방 02` 형식으로 표시됩니다. 상태 동기화 간격의 기본값은 1분입니다.
 
+동기화 간격은 통합 구성요소의 `구성` 메뉴에서 나중에 바꿀 수 있습니다. 모든 방은 한 번의 동기화 주기에 함께 조회됩니다.
+
+### 거실(온수) 제어기
+
+거실 제어기는 보일러 온수와 연결되어 있어 전원을 끄면 온수도 나오지 않습니다. 그래서 이름에 `거실`이 들어간 방은 Home Assistant에서 끌 때 전원을 차단하지 않고 설정 온도를 최저온도(5°C)로 내리며, 이 상태를 `꺼짐`으로 표시합니다. 다시 켜면 직전 설정 온도(`heat_temperature` 속성)로 돌아갑니다. 적용할 방은 `구성` 메뉴의 `끌 때 전원 대신 최저온도로 설정할 방`에서 바꿀 수 있습니다.
+
 Climate 엔티티의 `hvac_action` 속성으로 난방 중·대기·꺼짐이 표시되며 Home Assistant Recorder와 히스토리에 자동으로 남습니다. 멀티 매니저 API가 실제 버너 점화 신호를 제공하지 않아, `난방 중`은 공식 앱과 동일하게 현재 온도가 설정 온도보다 낮은지로 판단한 난방 요청 상태입니다.
 
 ## 제한 사항
@@ -51,7 +59,8 @@ Climate 엔티티의 `hvac_action` 속성으로 난방 중·대기·꺼짐이 �
 ## 개발
 
 ```bash
-python -m unittest discover -s tests -v
+python -m pip install -r requirements_test.txt
+python -m pytest -v
 python -m compileall -q custom_components tests
 ruff check .
 ruff format --check .

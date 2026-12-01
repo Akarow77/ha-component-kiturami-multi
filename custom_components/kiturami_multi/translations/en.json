@@ -1,0 +1,46 @@
+{
+  "title": "Kiturami IoT Multi Manager",
+  "config": {
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "The password was updated."
+    },
+    "error": {
+      "invalid_auth": "Check the user ID and password.",
+      "cannot_connect": "Cannot connect to the Kiturami server.",
+      "no_rooms": "No room controllers were found on this account."
+    },
+    "step": {
+      "user": {
+        "title": "Connect IoT Multi Manager",
+        "description": "Enter the account you use in the Kiturami IoT Multi Manager app.",
+        "data": {
+          "username": "User ID",
+          "password": "Password",
+          "scan_interval": "Update interval (minutes)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-enter password",
+        "description": "The login for {username} was rejected. Enter the Multi Manager app password again.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Update settings",
+        "data": {
+          "scan_interval": "Update interval (minutes)",
+          "keep_warm_rooms": "Rooms turned off by minimum temperature instead of power"
+        },
+        "data_description": {
+          "keep_warm_rooms": "The room sharing its controller with hot water (usually the living room) cuts hot water when powered off. Selected rooms are set to the minimum temperature (5°C) when turned off, and back to the last temperature when turned on."
+        }
+      }
+    }
+  }
+}
